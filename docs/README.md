@@ -14,6 +14,7 @@
 - [Early user acquisition](week0-gate.md) — the active product-and-page loop; formal interviews are deferred.
 - [Acquisition and terminal-demo evidence](evidence/2026-07-29-week0-and-terminal-demo-workpad.md) — recorded CLI output, landing-page audit, provenance, and the dated acquisition baseline.
 - [First-use dogfood evidence](evidence/2026-07-30-first-use-dogfood-workpad.md) — clean source install, command discovery, initialization, and first recall.
+- [Semantic-upgrade dogfood evidence](evidence/2026-08-12-semantic-upgrade-dogfood-workpad.md) — repeated-use recall failure, model activation, and existing-memory migration.
 
 The decision log defines the implemented product choices. Positioning and the
 problem map define public claims and their evidence. This directory also holds

@@ -64,9 +64,11 @@ supersedence, flags, operation-journal entries, and first-write embedding-model
 pinning. Multiple agents or panes therefore cannot decide against the same
 stale candidate snapshot. WAL and `busy_timeout=5000` handle contention.
 
-`amber doctor --reembed` computes replacement vectors only for active and
-aging memories. It then replaces those vectors, clears non-searchable vectors,
-pins the new model and dimensions, and journals the migration in one
+`amber doctor --fetch-model` downloads and enables the default local model,
+then computes vectors for active and aging memories in the selected store.
+`amber doctor --reembed` repeats that store migration for an already configured
+provider or a later model change. Both paths clear vectors from non-searchable
+rows, pin the new model and dimensions, and journal the migration in one
 transaction. JSONL import also validates the complete input before one
 transaction restores records, timestamps, supersedence, entity aliases, and
 tags.

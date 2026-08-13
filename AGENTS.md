@@ -14,7 +14,8 @@ amber init --defaults          # non-interactive: BM25 floor, review-first, tele
 ```
 
 `init --defaults` never blocks on prompts or a model download. To enable
-semantic recall later: `amber doctor --fetch-model`.
+semantic recall later, including existing searchable memories, run
+`amber doctor --fetch-model`.
 
 ## Wire into this session
 
