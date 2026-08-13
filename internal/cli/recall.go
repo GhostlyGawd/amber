@@ -32,7 +32,9 @@ by importance, trust, and per-type recency.
 
 --format context emits a token-budgeted block framed as data, not
 instructions, containing only active T0-T2 memories. --why explains every
-hit: which candidate lists it appeared on, scores, and multipliers.`,
+hit: which candidate lists it appeared on, scores, and multipliers. When text
+recall finds no match, Amber reports the active recall mode and a recovery
+step; JSON remains an empty array and context output remains empty.`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			query := strings.Join(args, " ")
@@ -53,7 +55,7 @@ hit: which candidate lists it appeared on, scores, and multipliers.`,
 			}
 			req := search.Request{Query: query, Limit: limit, Entity: entity, Types: types, Since: sinceT, History: history}
 
-			results, err := runScopedRecall(req)
+			results, mode, err := runScopedRecall(req)
 			if err != nil {
 				return err
 			}
@@ -81,6 +83,9 @@ hit: which candidate lists it appeared on, scores, and multipliers.`,
 				return nil
 			default:
 				printResults(os.Stdout, results, why)
+				if len(results) == 0 {
+					fmt.Fprintln(os.Stdout, noMatchGuidance(mode, hasRecallFilters(req)))
+				}
 				return nil
 			}
 		},
@@ -94,26 +99,55 @@ hit: which candidate lists it appeared on, scores, and multipliers.`,
 	return c
 }
 
+type recallMode string
+
+const (
+	recallModeLexical recallMode = "BM25-only lexical search"
+	recallModeHybrid  recallMode = "hybrid semantic + BM25 search"
+)
+
+func hasRecallFilters(req search.Request) bool {
+	return req.Entity != "" || len(req.Types) > 0 || !req.Since.IsZero()
+}
+
+func noMatchGuidance(mode recallMode, filtered bool) string {
+	if mode == recallModeLexical {
+		next := "try project-specific terms"
+		if filtered {
+			next = "broaden the filters, try project-specific terms"
+		}
+		return "recall mode: " + string(mode) + "\n" +
+			"next: " + next + ", or run `amber doctor --fetch-model` for semantic recall"
+	}
+	next := "try different terms"
+	if filtered {
+		next = "broaden the filters or try different terms"
+	}
+	return "recall mode: " + string(mode) + "\n" +
+		"next: " + next + ", or inspect the store with `amber browse`"
+}
+
 // runScopedRecall handles --scope all by querying both stores and fusing.
-func runScopedRecall(req search.Request) ([]search.Result, error) {
+func runScopedRecall(req search.Request) ([]search.Result, recallMode, error) {
 	if config.Scope(flagScope) != config.ScopeAll {
 		e, err := openEnv()
 		if err != nil {
-			return nil, err
+			return nil, recallModeLexical, err
 		}
 		defer e.Close()
 		if req.Limit <= 0 {
 			req.Limit = e.Config.Recall.Limit
 		}
 		e.Store.BumpCounter("recall")
-		return search.Recall(e.Store, e.Embedder, req)
+		return recallOne(e.Store, e.Embedder, req)
 	}
 
 	cwd, err := os.Getwd()
 	if err != nil {
-		return nil, err
+		return nil, recallModeLexical, err
 	}
 	var lists [][]search.Result
+	mode := recallModeLexical
 	for _, sc := range []config.Scope{config.ScopeProject, config.ScopeGlobal} {
 		dir, _, err := config.ResolveStoreDir(sc, cwd)
 		if err != nil {
@@ -136,10 +170,16 @@ func runScopedRecall(req search.Request) ([]search.Result, error) {
 		if r.Limit <= 0 {
 			r.Limit = cfg.Recall.Limit
 		}
-		rs, err := search.Recall(s, em, r)
+		rs, storeMode, err := recallOne(s, em, r)
+		if storeMode == recallModeHybrid {
+			pinned, _ := s.GetMeta(store.MetaEmbeddingModel)
+			if pinned == "" || pinned == em.Name() {
+				mode = recallModeHybrid
+			}
+		}
 		s.Close()
 		if err != nil {
-			return nil, err
+			return nil, mode, err
 		}
 		lists = append(lists, rs)
 	}
@@ -147,5 +187,33 @@ func runScopedRecall(req search.Request) ([]search.Result, error) {
 	if req.Limit > 0 && len(merged) > req.Limit {
 		merged = merged[:req.Limit]
 	}
-	return merged, nil
+	return merged, mode, nil
+}
+
+type recallEmbedder struct {
+	embed.Embedder
+	queryAttempted bool
+	queryEmbedded  bool
+}
+
+func (e *recallEmbedder) Embed(text string) ([]float32, error) {
+	e.queryAttempted = true
+	vector, err := e.Embedder.Embed(text)
+	if err == nil && len(vector) > 0 {
+		e.queryEmbedded = true
+	}
+	return vector, err
+}
+
+func recallOne(s *store.Store, e embed.Embedder, req search.Request) ([]search.Result, recallMode, error) {
+	if e == nil {
+		results, err := search.Recall(s, nil, req)
+		return results, recallModeLexical, err
+	}
+	tracked := &recallEmbedder{Embedder: e}
+	results, err := search.Recall(s, tracked, req)
+	if tracked.queryEmbedded || !tracked.queryAttempted {
+		return results, recallModeHybrid, err
+	}
+	return results, recallModeLexical, err
 }
