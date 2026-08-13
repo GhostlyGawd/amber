@@ -79,6 +79,9 @@ amber recall "where does billing deploy"
 
 Upgrade to semantic recall later with `amber doctor --fetch-model`. The command
 downloads the local model and embeds existing searchable memories in one step.
+If a text recall finds no match, Amber identifies the active recall mode and
+suggests a recovery step. Script-facing JSON remains `[]`, and context output
+remains empty so no diagnostic text is injected into an agent session.
 
 ![Sanitized Amber terminal demonstration showing initialization, a reviewed memory write, attributed recall, and local store status](web/assets/amber-terminal-demo.svg)
 
