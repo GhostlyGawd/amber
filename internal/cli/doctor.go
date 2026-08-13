@@ -27,7 +27,8 @@ func cmdDoctor() *cobra.Command {
 model identity, and file permissions. --stale previews aging candidates.
 --reembed migrates the store to the configured embedding model (mixed-
 model stores are refused at search time until you do). --fetch-model
-downloads the local embedding model.`,
+downloads the local embedding model, enables it, and re-embeds the current
+store so semantic recall is ready when the command completes.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if fetchModel {
 				return doFetchModel()
@@ -131,7 +132,7 @@ downloads the local embedding model.`,
 	}
 	c.Flags().BoolVar(&stale, "stale", false, "list memories below the aging confidence threshold")
 	c.Flags().BoolVar(&reembed, "reembed", false, "re-embed the whole store with the configured model")
-	c.Flags().BoolVar(&fetchModel, "fetch-model", false, "download the local embedding model and enable it")
+	c.Flags().BoolVar(&fetchModel, "fetch-model", false, "download the local model, enable it, and re-embed this store")
 	return c
 }
 
@@ -209,13 +210,28 @@ func doFetchModel() error {
 	if err != nil {
 		return err
 	}
-	cfg.Embedding.Provider = "local"
-	cfg.Embedding.Model = model
-	cfg.Embedding.Dims = m2v.Dims()
-	if err := config.Save(dir, cfg); err != nil {
-		return err
+	n, err := activateLocalModel(dir, cfg, model, m2v)
+	if err != nil {
+		return fmt.Errorf("model downloaded, but semantic-recall activation failed: %w; retry with `amber doctor --reembed`", err)
 	}
 	fmt.Printf("model %s ready (%d dims); embedding.provider=local\n", model, m2v.Dims())
-	fmt.Println("run `amber doctor --reembed` if the store already has memories")
+	fmt.Printf("re-embedded %d existing searchable memor%s; semantic recall ready\n", n, plural(n, "y", "ies"))
 	return nil
+}
+
+// activateLocalModel makes --fetch-model a complete store upgrade. The model
+// cache is shared, but vectors and model identity belong to the selected store.
+func activateLocalModel(dir string, cfg *config.Config, model string, e embed.Embedder) (int, error) {
+	cfg.Embedding.Provider = "local"
+	cfg.Embedding.Model = model
+	cfg.Embedding.Dims = e.Dims()
+	if err := config.Save(dir, cfg); err != nil {
+		return 0, err
+	}
+	s, err := store.Open(dir)
+	if err != nil {
+		return 0, err
+	}
+	defer s.Close()
+	return reembedAll(&env{Store: s, MigrationEmbedder: e})
 }

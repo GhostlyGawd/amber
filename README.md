@@ -77,7 +77,8 @@ amber remember "We deploy the billing service to Fly.io on Fridays" --type decis
 amber recall "where does billing deploy"
 ```
 
-Upgrade to semantic recall later with `amber doctor --fetch-model`.
+Upgrade to semantic recall later with `amber doctor --fetch-model`. The command
+downloads the local model and embeds existing searchable memories in one step.
 
 ![Sanitized Amber terminal demonstration showing initialization, a reviewed memory write, attributed recall, and local store status](web/assets/amber-terminal-demo.svg)
 
