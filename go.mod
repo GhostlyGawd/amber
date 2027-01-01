@@ -7,7 +7,7 @@ require (
 	github.com/charmbracelet/lipgloss v1.1.0
 	github.com/modelcontextprotocol/go-sdk v1.6.1
 	github.com/spf13/cobra v1.10.2
-	golang.org/x/text v0.3.8
+	golang.org/x/text v0.39.0
 	modernc.org/sqlite v1.53.0
 )
 
